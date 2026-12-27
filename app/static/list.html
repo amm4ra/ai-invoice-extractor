@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved invoices</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <strong>Invoice Extractor</strong>
+  <nav><a href="/">Upload</a><a href="/invoices" class="active">Saved invoices</a></nav>
+</header>
+
+<main class="wide">
+  <div class="row-between">
+    <h1>Saved invoices</h1>
+    <button class="ghost" id="csv">Export CSV</button>
+  </div>
+
+  <div class="filters">
+    <input id="q" placeholder="Search invoice # or vendor">
+    <select id="vendor"><option value="">All vendors</option></select>
+    <label>From <input id="from" type="date"></label>
+    <label>To <input id="to" type="date"></label>
+    <select id="review">
+      <option value="">All statuses</option>
+      <option value="true">Needs review</option>
+      <option value="false">Clean</option>
+    </select>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Invoice #</th><th>Vendor</th><th>Invoice date</th><th>Due date</th>
+          <th class="num">Tax</th><th class="num">Total</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p id="empty" class="muted" hidden>No invoices match.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let rows = [];
+const money = (v, c) => v == null ? "" : `${c || ""} ${Number(v).toFixed(2)}`.trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]));
+
+async function load() {
+  const p = new URLSearchParams();
+  if ($("q").value) p.set("q", $("q").value);
+  if ($("vendor").value) p.set("vendor", $("vendor").value);
+  if ($("from").value) p.set("date_from", $("from").value);
+  if ($("to").value) p.set("date_to", $("to").value);
+  if ($("review").value) p.set("needs_review", $("review").value);
+  rows = await (await fetch("/api/invoices?" + p)).json();
+  $("rows").innerHTML = rows.map((r) => `
+    <tr>
+      <td>${esc(r.invoice_number)}</td>
+      <td>${esc(r.vendor_name)}</td>
+      <td>${esc(r.invoice_date)}</td>
+      <td>${esc(r.due_date)}</td>
+      <td class="num">${money(r.tax_amount, r.currency)}</td>
+      <td class="num">${money(r.total_amount, r.currency)}</td>
+      <td>${r.flags ? `<span class="pill warn" title="${esc(r.flags)}">Needs review</span>` : '<span class="pill good">Clean</span>'}</td>
+      <td><button class="link" onclick="del(${r.id})">Delete</button></td>
+    </tr>`).join("");
+  $("empty").hidden = rows.length > 0;
+}
+
+async function loadVendors() {
+  const vs = await (await fetch("/api/vendors")).json();
+  $("vendor").innerHTML = '<option value="">All vendors</option>' + vs.map((v) => `<option>${esc(v)}</option>`).join("");
+}
+
+async function del(id) {
+  if (!confirm("Delete this invoice?")) return;
+  await fetch("/api/invoices/" + id, { method: "DELETE" });
+  load(); loadVendors();
+}
+
+$("csv").onclick = () => {
+  const cols = ["invoice_number", "vendor_name", "invoice_date", "due_date", "subtotal", "tax_amount", "total_amount", "currency", "flags"];
+  const csv = [cols.join(",")].concat(rows.map((r) => cols.map((c) => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = "invoices.csv";
+  a.click();
+};
+
+let t;
+$("q").oninput = () => { clearTimeout(t); t = setTimeout(load, 250); };
+["vendor", "from", "to", "review"].forEach((id) => ($(id).onchange = load));
+loadVendors();
+load();
+</script>
+</body>
+</html>

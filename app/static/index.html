@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice Extractor</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <strong>Invoice Extractor</strong>
+  <nav><a href="/" class="active">Upload</a><a href="/invoices">Saved invoices</a></nav>
+</header>
+
+<main>
+  <h1>Upload a supplier invoice</h1>
+  <p class="muted">The PDF is read by AI. You check and edit the fields, then save.</p>
+
+  <label id="drop" class="drop">
+    <input type="file" id="file" accept="application/pdf" hidden>
+    <span id="dropText">Drop a PDF here or click to choose</span>
+  </label>
+
+  <section id="review" hidden>
+    <div class="row-between">
+      <h2>Review extracted data</h2>
+      <span id="mode" class="pill"></span>
+    </div>
+    <ul id="flags" class="flags"></ul>
+
+    <form id="form" class="grid">
+      <label>Invoice number<input name="invoice_number"></label>
+      <label>Vendor name<input name="vendor_name"></label>
+      <label>Invoice date<input name="invoice_date" type="date"></label>
+      <label>Due date<input name="due_date" type="date"></label>
+      <label>Subtotal<input name="subtotal" type="number" step="0.01"></label>
+      <label>Tax amount<input name="tax_amount" type="number" step="0.01"></label>
+      <label>Total amount<input name="total_amount" type="number" step="0.01"></label>
+      <label>Currency<input name="currency" maxlength="10"></label>
+      <div class="actions">
+        <button type="submit">Save invoice</button>
+        <button type="button" class="ghost" id="reset">Upload another</button>
+      </div>
+    </form>
+  </section>
+
+  <p id="status" class="status"></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+let fileName = null;
+
+function status(msg, ok = true) {
+  $("status").textContent = msg;
+  $("status").className = "status " + (ok ? "ok" : "err");
+}
+
+async function upload(file) {
+  if (!file) return;
+  fileName = file.name;
+  $("dropText").textContent = "Reading " + file.name + "...";
+  status("");
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const res = await fetch("/api/extract", { method: "POST", body });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    fill(data);
+  } catch (e) {
+    status(e.message, false);
+  } finally {
+    $("dropText").textContent = "Drop a PDF here or click to choose";
+  }
+}
+
+function fill(data) {
+  for (const [k, v] of Object.entries(data.fields)) {
+    if (form.elements[k]) form.elements[k].value = v ?? "";
+  }
+  $("mode").textContent = data.mode === "openai" ? "Read by OpenAI" : "Offline mode (no API key)";
+  const flags = $("flags");
+  flags.innerHTML = "";
+  if (data.flags.length === 0) {
+    flags.innerHTML = '<li class="good">All checks passed</li>';
+  } else {
+    data.flags.forEach((f) => {
+      const li = document.createElement("li");
+      li.textContent = f;
+      flags.appendChild(li);
+    });
+  }
+  $("review").hidden = false;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = { file_name: fileName };
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    payload[el.name] = el.value === "" ? null : (el.type === "number" ? Number(el.value) : el.value);
+  }
+  const res = await fetch("/api/invoices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) return status("Could not save: " + JSON.stringify(data.detail), false);
+  status(`Saved invoice ${data.invoice_number || "#" + data.id}. `);
+  $("status").insertAdjacentHTML("beforeend", '<a href="/invoices">View all</a>');
+  $("review").hidden = true;
+});
+
+$("reset").onclick = () => { $("review").hidden = true; status(""); $("file").click(); };
+$("file").onchange = (e) => upload(e.target.files[0]);
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); upload(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>
