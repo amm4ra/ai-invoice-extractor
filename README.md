@@ -2,8 +2,6 @@
 
 Upload a supplier invoice PDF. AI pulls out the key fields, you check and fix them on a review screen, and the invoice is saved to a searchable database.
 
-> Demo project built to show an end-to-end invoice automation workflow. All sample invoices and companies are made up.
-
 ## The problem
 
 Many finance and operations teams still read supplier invoices by hand and copy the details into spreadsheets. It's slow, boring and easy to get wrong. This tool reads each PDF with AI, lets a person check and fix the result, and saves it to a database the team can search.
@@ -76,10 +74,3 @@ Interactive docs: http://localhost:8000/docs
 ## Tech
 
 FastAPI, SQLAlchemy (PostgreSQL or SQLite), pdfplumber, OpenAI structured outputs, vanilla HTML/JS, Docker.
-
-## Next steps
-
-- Next.js + TypeScript frontend
-- Line-item extraction into a second table
-- Email inbox trigger: invoices sent to an address are processed automatically
-- Export to Google Sheets or QuickBooks
